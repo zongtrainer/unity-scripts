@@ -1,0 +1,17 @@
+{
+    "name": "YamlMotion",
+    "rootNamespace": "SmartTeaching.Motion.Yaml",
+    "references": [
+        "YamlDotNet",
+        "siemens.ros-sharp.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

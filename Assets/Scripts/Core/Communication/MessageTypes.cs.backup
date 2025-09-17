@@ -1,0 +1,423 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Unity.Robotics.ROSTCPConnector.MessageGeneration;
+
+namespace SmartTeaching.Communication
+{
+    /// <summary>
+    /// ROS2 메시지 타입 정의 및 커스텀 메시지 구조체
+    /// </summary>
+    
+    #region Header Message
+    [Serializable]
+    public struct Header
+    {
+        public uint seq;
+        public Time stamp;
+        public string frame_id;
+    }
+    
+    [Serializable]
+    public struct Time
+    {
+        public uint secs;
+        public uint nsecs;
+        
+        public double ToSeconds()
+        {
+            return secs + nsecs * 1e-9;
+        }
+        
+        public static Time FromSeconds(double seconds)
+        {
+            uint secs = (uint)seconds;
+            uint nsecs = (uint)((seconds - secs) * 1e9);
+            return new Time { secs = secs, nsecs = nsecs };
+        }
+    }
+    #endregion
+    
+    #region PointCloud Messages
+    [Serializable]
+    public struct PointField
+    {
+        public const byte INT8 = 1;
+        public const byte UINT8 = 2;
+        public const byte INT16 = 3;
+        public const byte UINT16 = 4;
+        public const byte INT32 = 5;
+        public const byte UINT32 = 6;
+        public const byte FLOAT32 = 7;
+        public const byte FLOAT64 = 8;
+        
+        public string name;
+        public uint offset;
+        public byte datatype;
+        public uint count;
+    }
+    
+    [Serializable]
+    [MessageType("sensor_msgs/PointCloud2")]
+    public struct PointCloud2Msg
+    {
+        public Header header;
+        public uint height;
+        public uint width;
+        public PointField[] fields;
+        public bool is_bigendian;
+        public uint point_step;
+        public uint row_step;
+        public byte[] data;
+        public bool is_dense;
+    }
+    #endregion
+    
+    #region Geometry Messages
+    [Serializable]
+    public struct Point
+    {
+        public double x;
+        public double y;
+        public double z;
+        
+        public Vector3 ToVector3()
+        {
+            return new Vector3((float)x, (float)y, (float)z);
+        }
+        
+        public static Point FromVector3(Vector3 v)
+        {
+            return new Point { x = v.x, y = v.y, z = v.z };
+        }
+    }
+    
+    [Serializable]
+    public struct Quaternion
+    {
+        public double x;
+        public double y;
+        public double z;
+        public double w;
+        
+        public UnityEngine.Quaternion ToUnityQuaternion()
+        {
+            return new UnityEngine.Quaternion((float)x, (float)y, (float)z, (float)w);
+        }
+        
+        public static Quaternion FromUnityQuaternion(UnityEngine.Quaternion q)
+        {
+            return new Quaternion { x = q.x, y = q.y, z = q.z, w = q.w };
+        }
+    }
+    
+    [Serializable]
+    public struct Pose
+    {
+        public Point position;
+        public Quaternion orientation;
+    }
+    
+    [Serializable]
+    [MessageType("geometry_msgs/PoseStamped")]
+    public struct PoseStampedMsg
+    {
+        public Header header;
+        public Pose pose;
+    }
+    
+    [Serializable]
+    public struct Twist
+    {
+        public Vector3 linear;
+        public Vector3 angular;
+    }
+    
+    [Serializable]
+    [MessageType("geometry_msgs/TwistStamped")]
+    public struct TwistStampedMsg
+    {
+        public Header header;
+        public Twist twist;
+    }
+    #endregion
+    
+    #region Joint Messages
+    [Serializable]
+    public struct JointTrajectoryPoint
+    {
+        public double[] positions;
+        public double[] velocities;
+        public double[] accelerations;
+        public double[] effort;
+        public Duration time_from_start;
+    }
+    
+    [Serializable]
+    public struct Duration
+    {
+        public int secs;
+        public int nsecs;
+        
+        public double ToSeconds()
+        {
+            return secs + nsecs * 1e-9;
+        }
+        
+        public static Duration FromSeconds(double seconds)
+        {
+            int secs = (int)seconds;
+            int nsecs = (int)((seconds - secs) * 1e9);
+            return new Duration { secs = secs, nsecs = nsecs };
+        }
+    }
+    
+    [Serializable]
+    [MessageType("trajectory_msgs/JointTrajectory")]
+    public struct JointTrajectoryMsg
+    {
+        public Header header;
+        public string[] joint_names;
+        public JointTrajectoryPoint[] points;
+    }
+    
+    [Serializable]
+    [MessageType("sensor_msgs/JointState")]
+    public struct JointStateMsg
+    {
+        public Header header;
+        public string[] name;
+        public double[] position;
+        public double[] velocity;
+        public double[] effort;
+    }
+    #endregion
+    
+    #region Image Messages
+    [Serializable]
+    [MessageType("sensor_msgs/Image")]
+    public struct ImageMsg
+    {
+        public Header header;
+        public uint height;
+        public uint width;
+        public string encoding;
+        public byte is_bigendian;
+        public uint step;
+        public byte[] data;
+    }
+    
+    [Serializable]
+    [MessageType("sensor_msgs/CompressedImage")]
+    public struct CompressedImageMsg
+    {
+        public Header header;
+        public string format;
+        public byte[] data;
+    }
+    
+    [Serializable]
+    public struct RegionOfInterest
+    {
+        public uint x_offset;
+        public uint y_offset;
+        public uint height;
+        public uint width;
+        public bool do_rectify;
+    }
+    
+    [Serializable]
+    [MessageType("sensor_msgs/CameraInfo")]
+    public struct CameraInfoMsg
+    {
+        public Header header;
+        public uint height;
+        public uint width;
+        public string distortion_model;
+        public double[] D;  // Distortion parameters
+        public double[] K;  // 3x3 intrinsic camera matrix
+        public double[] R;  // 3x3 rectification matrix
+        public double[] P;  // 3x4 projection matrix
+        public uint binning_x;
+        public uint binning_y;
+        public RegionOfInterest roi;
+    }
+    #endregion
+    
+    #region Custom Robot Messages
+    [Serializable]
+    public struct RobotCommand
+    {
+        public enum CommandType
+        {
+            MOVE_TO_POSITION,
+            MOVE_JOINTS,
+            STOP,
+            EMERGENCY_STOP,
+            SET_SPEED,
+            SET_ACCELERATION
+        }
+        
+        public CommandType type;
+        public Pose target_pose;
+        public double[] joint_positions;
+        public float speed;
+        public float acceleration;
+        public bool use_linear_path;
+    }
+    
+    [Serializable]
+    public struct RobotStatus
+    {
+        public enum RobotState
+        {
+            IDLE,
+            MOVING,
+            STOPPED,
+            ERROR,
+            EMERGENCY_STOP
+        }
+        
+        public RobotState state;
+        public Pose current_pose;
+        public double[] joint_positions;
+        public double[] joint_velocities;
+        public float battery_level;
+        public string error_message;
+        public bool is_connected;
+        public bool is_calibrated;
+    }
+    
+    [Serializable]
+    public struct SafetyStatus
+    {
+        public bool emergency_stop_active;
+        public bool protective_stop_active;
+        public bool reduced_mode_active;
+        public float[] workspace_limits_min;
+        public float[] workspace_limits_max;
+        public float max_linear_speed;
+        public float max_angular_speed;
+        public float safety_distance;
+    }
+    #endregion
+    
+    #region Standard Messages
+    [Serializable]
+    [MessageType("std_msgs/String")]
+    public struct StringMsg
+    {
+        public string data;
+    }
+    
+    [Serializable]
+    [MessageType("std_msgs/Bool")]
+    public struct BoolMsg
+    {
+        public bool data;
+    }
+    
+    [Serializable]
+    [MessageType("std_msgs/Float32")]
+    public struct Float32Msg
+    {
+        public float data;
+    }
+    
+    [Serializable]
+    [MessageType("std_msgs/Float64")]
+    public struct Float64Msg
+    {
+        public double data;
+    }
+    
+    [Serializable]
+    [MessageType("std_msgs/Int32")]
+    public struct Int32Msg
+    {
+        public int data;
+    }
+    
+    [Serializable]
+    [MessageType("std_msgs/UInt32")]
+    public struct UInt32Msg
+    {
+        public uint data;
+    }
+    #endregion
+    
+    #region Helper Classes
+    /// <summary>
+    /// 메시지 변환 유틸리티
+    /// </summary>
+    public static class MessageConverter
+    {
+        /// <summary>
+        /// ROS 좌표계를 Unity 좌표계로 변환
+        /// ROS: X-forward, Y-left, Z-up
+        /// Unity: X-right, Y-up, Z-forward
+        /// </summary>
+        public static Vector3 ROSToUnity(Vector3 rosVector)
+        {
+            return new Vector3(-rosVector.y, rosVector.z, rosVector.x);
+        }
+        
+        /// <summary>
+        /// Unity 좌표계를 ROS 좌표계로 변환
+        /// </summary>
+        public static Vector3 UnityToROS(Vector3 unityVector)
+        {
+            return new Vector3(unityVector.z, -unityVector.x, unityVector.y);
+        }
+        
+        /// <summary>
+        /// ROS Quaternion을 Unity Quaternion으로 변환
+        /// </summary>
+        public static UnityEngine.Quaternion ROSToUnity(Quaternion rosQuat)
+        {
+            // ROS to Unity quaternion conversion
+            return new UnityEngine.Quaternion(
+                -rosQuat.y,
+                rosQuat.z,
+                rosQuat.x,
+                rosQuat.w
+            );
+        }
+        
+        /// <summary>
+        /// Unity Quaternion을 ROS Quaternion으로 변환
+        /// </summary>
+        public static Quaternion UnityToROS(UnityEngine.Quaternion unityQuat)
+        {
+            return new Quaternion
+            {
+                x = unityQuat.z,
+                y = -unityQuat.x,
+                z = unityQuat.y,
+                w = unityQuat.w
+            };
+        }
+        
+        /// <summary>
+        /// ROS Pose를 Unity Transform으로 변환
+        /// </summary>
+        public static void ApplyROSPoseToTransform(Pose rosPose, Transform transform)
+        {
+            transform.position = ROSToUnity(rosPose.position.ToVector3());
+            transform.rotation = ROSToUnity(rosPose.orientation);
+        }
+        
+        /// <summary>
+        /// Unity Transform을 ROS Pose로 변환
+        /// </summary>
+        public static Pose TransformToROSPose(Transform transform)
+        {
+            return new Pose
+            {
+                position = Point.FromVector3(UnityToROS(transform.position)),
+                orientation = UnityToROS(transform.rotation)
+            };
+        }
+    }
+    #endregion
+}

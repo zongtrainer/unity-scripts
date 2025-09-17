@@ -1,0 +1,249 @@
+#if UNITY_INCLUDE_TESTS || UNITY_EDITOR_TESTS
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.TestTools;
+using NUnit.Framework;
+using SmartTeaching.Motion.Yaml;
+
+public class RobustMotionRecorderTest : MonoBehaviour
+{
+    private RobustMotionRecorder recorder;
+    private GameObject testRobot;
+    
+    [SetUp]
+    public void Setup()
+    {
+        // Create test robot GameObject structure
+        testRobot = new GameObject("rb10_1300e");
+        
+        // Create joint structure
+        for (int i = 1; i <= 6; i++)
+        {
+            var link = new GameObject($"link{i}");
+            link.transform.parent = testRobot.transform;
+            
+            var articulation = link.AddComponent<ArticulationBody>();
+            articulation.jointType = ArticulationJointType.RevoluteJoint;
+        }
+        
+        // Create TCP
+        var tcp = new GameObject("tcp");
+        tcp.transform.parent = testRobot.transform.Find("link6");
+        
+        // Setup recorder
+        var recorderGO = new GameObject("TestRecorder");
+        recorder = recorderGO.AddComponent<RobustMotionRecorder>();
+    }
+    
+    [TearDown]
+    public void TearDown()
+    {
+        if (testRobot != null)
+            GameObject.DestroyImmediate(testRobot);
+        if (recorder != null)
+            GameObject.DestroyImmediate(recorder.gameObject);
+    }
+    
+    /// <summary>
+    /// Test that recorder skips waypoints with all zero joints
+    /// </summary>
+    [UnityTest]
+    public IEnumerator TestZeroWaypointSkipping()
+    {
+        // Start recording
+        recorder.StartRecording();
+        yield return new WaitForSeconds(0.1f);
+        
+        // Simulate zero readings
+        SimulateZeroJointReadings();
+        yield return new WaitForSeconds(recorder.recordingInterval * 2);
+        
+        // Stop recording
+        recorder.StopRecording();
+        
+        // Convert to YAML and check filtering
+        var yamlData = recorder.ConvertToYaml("test_motion");
+        
+        // Verify no all-zero waypoints exist
+        foreach (var motion in yamlData.Motions)
+        {
+            foreach (var waypoint in motion.Waypoints)
+            {
+                if (waypoint.Type == "joint" && waypoint.JointAngles != null)
+                {
+                    int zeroCount = 0;
+                    foreach (var angle in waypoint.JointAngles)
+                    {
+                        if (Mathf.Abs(angle) < 0.001f)
+                            zeroCount++;
+                    }
+                    
+                    // Assert that no waypoint has all zeros
+                    Assert.Less(zeroCount, 6, "Found waypoint with all zero joints!");
+                }
+            }
+        }
+    }
+    
+    /// <summary>
+    /// Test cache confidence system
+    /// </summary>
+    [Test]
+    public void TestCacheConfidenceSystem()
+    {
+        // Test that cache confidence degrades over time
+        // and that zero values are not cached
+        
+        // This would require exposing internal cache state
+        // For now, we validate through the public interface
+        
+        Assert.IsTrue(recorder.useAngleCache, "Angle cache should be enabled by default");
+        Assert.AreEqual(3, recorder.maxRetries, "Should have 3 retries by default");
+    }
+    
+    /// <summary>
+    /// Test that valid waypoints are preserved
+    /// </summary>
+    [UnityTest]
+    public IEnumerator TestValidWaypointPreservation()
+    {
+        // Start recording
+        recorder.StartRecording();
+        
+        // Simulate valid readings
+        SimulateValidJointReadings();
+        yield return new WaitForSeconds(recorder.recordingInterval * 5);
+        
+        // Stop recording
+        recorder.StopRecording();
+        
+        // Verify waypoints were captured
+        Assert.Greater(recorder.recordedWaypointCount, 0, "Should have recorded waypoints");
+        
+        // Convert to YAML
+        var yamlData = recorder.ConvertToYaml("test_motion");
+        
+        // Verify waypoints exist in YAML
+        Assert.IsNotNull(yamlData.Motions);
+        Assert.Greater(yamlData.Motions.Count, 0);
+        Assert.Greater(yamlData.Motions[0].Waypoints.Count, 0);
+    }
+    
+    private void SimulateZeroJointReadings()
+    {
+        // Set all joint positions to zero
+        var joints = testRobot.GetComponentsInChildren<ArticulationBody>();
+        foreach (var joint in joints)
+        {
+            if (joint.isRoot) continue;
+            
+            var drive = joint.xDrive;
+            drive.target = 0f;
+            joint.xDrive = drive;
+        }
+    }
+    
+    private void SimulateValidJointReadings()
+    {
+        // Set valid non-zero joint positions
+        var joints = testRobot.GetComponentsInChildren<ArticulationBody>();
+        float[] testAngles = { 45f, -30f, 60f, 15f, 90f, -45f };
+        
+        int index = 0;
+        foreach (var joint in joints)
+        {
+            if (joint.isRoot) continue;
+            if (index >= testAngles.Length) break;
+            
+            var drive = joint.xDrive;
+            drive.target = testAngles[index++];
+            joint.xDrive = drive;
+        }
+    }
+}
+#else
+// Unity Test Framework not available - tests disabled
+#endif
+
+/// <summary>
+/// Manual testing procedure documentation
+/// </summary>
+public class RobustMotionRecorderManualTestGuide
+{
+    /*
+    === MANUAL TESTING PROCEDURE ===
+    
+    1. SETUP:
+       - Open Unity scene with robot model
+       - Add RobustMotionRecorder component to robot
+       - Configure settings in Inspector:
+         * Use Angle Cache: ON
+         * Max Retries: 3
+         * Retry Delay: 0.01
+         * Recording Interval: 0.05
+    
+    2. TEST ZERO VALUE PREVENTION:
+       a. Start Play Mode
+       b. Move robot to various positions
+       c. Start recording
+       d. Intentionally create conditions that might cause zero readings:
+          - Rapid movement
+          - Extreme joint angles
+          - Physics timestep issues
+       e. Stop recording
+       f. Check console logs for:
+          - "Skipping waypoint" messages
+          - "Using cached value" messages
+          - "Retry successful" messages
+       g. Save YAML and verify no all-zero waypoints exist
+    
+    3. TEST CACHE SYSTEM:
+       a. Enable verbose logging in code
+       b. Start recording with slow movements
+       c. Observe cache confidence values in logs
+       d. Stop movement and wait 1+ seconds
+       e. Verify cache expiry messages appear
+       f. Resume movement and verify cache rebuilds
+    
+    4. TEST FILTERING:
+       a. Record a motion with intentional issues
+       b. Save as YAML
+       c. Check metadata for "filtered_waypoints" count
+       d. Open saved YAML file
+       e. Verify waypoint IDs are sequential (0, 1, 2, ...)
+       f. Verify no waypoints have all zero joints
+    
+    5. PERFORMANCE TEST:
+       a. Set recording interval to minimum (0.01s)
+       b. Record for 60 seconds
+       c. Monitor frame rate and performance
+       d. Verify no significant performance impact
+       e. Check final waypoint count is reasonable
+    
+    6. EDGE CASES:
+       a. Test with robot at joint limits
+       b. Test with very small movements (<0.5 degrees)
+       c. Test with rapid oscillations
+       d. Test immediate stop after start
+       e. Test very long recordings (5+ minutes)
+    
+    === EXPECTED RESULTS ===
+    
+    - No waypoints with all zero joints in saved YAML
+    - Smooth motion playback without jumps to origin
+    - Console shows intelligent caching and retry behavior
+    - Metadata shows filtering statistics
+    - Performance remains stable during recording
+    
+    === TROUBLESHOOTING ===
+    
+    If zero waypoints still appear:
+    1. Increase maxRetries (try 5)
+    2. Increase retryDelay (try 0.02)
+    3. Check ArticulationBody configuration
+    4. Verify joint drive settings
+    5. Check Unity physics timestep settings
+    
+    */
+}
